@@ -15,7 +15,7 @@ import {
   type ArticuloMeta,
 } from "@/lib/articulos";
 import { categoriaDe } from "@/lib/categorias-articulos";
-import { getArticuloBlocks } from "@/lib/articulos-content";
+import { getArticuloBlocks, getArticuloFaq } from "@/lib/articulos-content";
 import { prepararIndice } from "@/lib/indice-articulo";
 import { ORG_REF } from "@/lib/schema-organizacion";
 
@@ -72,6 +72,7 @@ export async function generateMetadata(
       url: canonical,
       locale: "es_MX",
       publishedTime: articulo.fecha,
+      modifiedTime: articulo.fechaActualizacion,
       images: articulo.imagen
         ? [
             {
@@ -82,7 +83,14 @@ export async function generateMetadata(
           ]
         : undefined,
     },
-    twitter: { card: "summary_large_image" },
+    // Mismo título, descripción e imagen que el openGraph: X lee las
+    // etiquetas twitter:* antes que las og:*.
+    twitter: {
+      card: "summary_large_image",
+      title: `${articulo.titulo} | ResponSable`,
+      description: articulo.excerpt,
+      images: articulo.imagen ? [articulo.imagen.src] : undefined,
+    },
   };
 }
 
@@ -105,6 +113,7 @@ export default async function ArticuloPage(
      URL, la miga puede volver a pasar por ellas. */
   const categoria = categoriaDe(articulo.slug);
   const relacionados = relacionadosDe(articulo);
+  const faq = await getArticuloFaq(articulo.slug);
 
   const ARTICLE_JSON_LD = {
     "@context": "https://schema.org",
@@ -112,9 +121,10 @@ export default async function ArticuloPage(
     headline: articulo.titulo,
     description: articulo.excerpt,
     datePublished: articulo.fecha,
-    /* El export de WordPress no trae fecha de modificación: se declara la de
-       publicación en vez de inventar una. */
-    dateModified: articulo.fecha,
+    /* El export de WordPress no trae fecha de modificación: sin una
+       actualización editorial declarada, se usa la de publicación en vez de
+       inventar una. */
+    dateModified: articulo.fechaActualizacion ?? articulo.fecha,
     image: articulo.imagen
       ? `https://responsable.net${articulo.imagen.src}`
       : undefined,
@@ -123,6 +133,21 @@ export default async function ArticuloPage(
     publisher: ORG_REF,
     mainEntityOfPage: `https://responsable.net/recursos/articulos/${articulo.slug}/`,
   };
+
+  /* Solo en las notas que declaran sus preguntas en el JSON. Pregunta y
+     respuesta son el mismo texto que se ve en la página. */
+  const FAQ_JSON_LD =
+    faq.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: faq.map((f) => ({
+            "@type": "Question",
+            name: f.pregunta,
+            acceptedAnswer: { "@type": "Answer", text: f.respuesta },
+          })),
+        }
+      : null;
 
   const BREADCRUMB_JSON_LD = {
     "@context": "https://schema.org",
@@ -159,6 +184,12 @@ export default async function ArticuloPage(
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(BREADCRUMB_JSON_LD) }}
       />
+      {FAQ_JSON_LD ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_JSON_LD) }}
+        />
+      ) : null}
 
       <SiteHeader />
 
@@ -191,12 +222,19 @@ export default async function ArticuloPage(
             <h1 className="font-head mt-3 max-w-[24ch] text-[clamp(1.9rem,4.2vw,2.9rem)] font-semibold text-balance text-white">
               {articulo.titulo}
             </h1>
-            <time
-              dateTime={articulo.fecha}
-              className="font-body mt-4 block text-sm text-white/75"
-            >
-              {formatFecha(articulo.fecha)}
-            </time>
+            <p className="font-body mt-4 text-sm text-white/75">
+              <time dateTime={articulo.fecha}>
+                {formatFecha(articulo.fecha)}
+              </time>
+              {articulo.fechaActualizacion ? (
+                <>
+                  {" · Actualizado el "}
+                  <time dateTime={articulo.fechaActualizacion}>
+                    {formatFecha(articulo.fechaActualizacion)}
+                  </time>
+                </>
+              ) : null}
+            </p>
           </div>
         </div>
 
@@ -239,12 +277,18 @@ export default async function ArticuloPage(
                 lee a 62, más corta a propósito por ser entradilla. En px y no
                 en ch: el ch resolvería contra los 16px heredados del cuerpo. */}
             <article className="max-w-[717px]">
-              <p className="font-body text-[1.15rem] text-ink-soft">
-                {articulo.excerpt}
-              </p>
-              <div className="mt-8">
+              {articulo.sinEntradilla ? (
                 <ArticuloBody blocks={blocks} />
-              </div>
+              ) : (
+                <>
+                  <p className="font-body text-[1.15rem] text-ink-soft">
+                    {articulo.excerpt}
+                  </p>
+                  <div className="mt-8">
+                    <ArticuloBody blocks={blocks} />
+                  </div>
+                </>
+              )}
             </article>
 
             {/* El CTA se pinta siempre; el índice solo si hay al menos dos

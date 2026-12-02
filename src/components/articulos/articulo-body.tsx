@@ -50,6 +50,24 @@ export function ArticuloBody({ blocks }: { blocks: ArticuloBlock[] }) {
           );
         }
 
+        if (block.t === "imagen") {
+          // Sin src todavía (imagen pendiente de diseño): no se pinta nada.
+          if (!block.src || !block.w || !block.h) return null;
+          return (
+            <figure key={i} id={block.id} className="my-8">
+              <Image
+                src={block.src}
+                alt={block.alt}
+                width={block.w}
+                height={block.h}
+                loading="lazy"
+                sizes="(min-width: 768px) 720px, 100vw"
+                className="h-auto w-full rounded-sm"
+              />
+            </figure>
+          );
+        }
+
         if (block.t === "cta") {
           return (
             <div key={i} className="my-6">

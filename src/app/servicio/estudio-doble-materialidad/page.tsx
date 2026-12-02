@@ -364,6 +364,17 @@ export default function EstudioDobleMaterialidadPage() {
                 matriz, sino en transformar información compleja en criterios
                 claros para decidir.
               </p>
+              <p className="font-body mt-4 max-w-[717px] text-[1.05rem] text-ink-soft">
+                Si quiere repasar el concepto antes de definir el alcance de su
+                estudio, consulte{" "}
+                <Link
+                  href="/recursos/articulos/guia-sobre-la-doble-materialidad/"
+                  className="font-medium text-magenta underline underline-offset-[3px]"
+                >
+                  qué es la doble materialidad y cómo aplicarla
+                </Link>
+                .
+              </p>
             </div>
           </div>
         </section>
