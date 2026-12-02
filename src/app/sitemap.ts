@@ -100,8 +100,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     ...ARTICULOS.map((articulo) => ({
       url: `${BASE}/recursos/articulos/${articulo.slug}/`,
-      // Fecha real del artículo, no la del build.
-      lastModified: new Date(articulo.fecha),
+      // Fecha real del artículo, no la del build: la de su última
+      // actualización editorial si la tiene, si no la de publicación.
+      lastModified: new Date(articulo.fechaActualizacion ?? articulo.fecha),
       changeFrequency: "yearly" as const,
       priority: 0.6,
     })),

@@ -18,6 +18,19 @@ export type ArticuloMeta = {
    */
   tituloSeo?: string;
   fecha: string;
+  /**
+   * Fecha de la última actualización editorial, si la nota se reescribió
+   * después de publicarse. Alimenta dateModified, article:modified_time, el
+   * lastmod del sitemap y la fecha "Actualizado" visible. Sin ella, todo eso
+   * usa `fecha`.
+   */
+  fechaActualizacion?: string;
+  /**
+   * Oculta la entradilla (el excerpt sobre el cuerpo). Para las notas cuyo
+   * texto aprobado empieza directamente con su primer párrafo: ahí el excerpt
+   * solo sirve como meta description y en las tarjetas.
+   */
+  sinEntradilla?: boolean;
   excerpt: string;
   categorias: string[];
   /** null en las notas que el export de WordPress no traía con imagen destacada. */
@@ -32,7 +45,7 @@ export const ARTICULOS: ArticuloMeta[] = [
   {"slug": "como-comunicar-el-distintivo-esr-sin-greenwashing", "titulo": "Cómo comunicar el Distintivo ESR sin caer en greenwashing", "tituloSeo": "Comunicar el Distintivo ESR sin greenwashing", "fecha": "2026-10-09", "excerpt": "Qué puede y qué no puede decir su empresa del Distintivo ESR de Cemefi. Reglas de uso, marco legal en México y plan de comunicación en 5 fases.", "categorias": ["Distintivo ESR"], "imagen": {"src": "/articulos/como-comunicar-el-distintivo-esr-sin-greenwashing-v2.webp", "w": 1600, "h": 900}},
   {"slug": "criterios-y-niveles-del-distintivo-esr", "titulo": "Distintivo ESR: qué evalúa el modelo actual y cómo preparar a su empresa", "tituloSeo": "Distintivo ESR 2027: criterios y niveles", "fecha": "2026-10-07", "excerpt": "Los 4 criterios, 9 ámbitos y 5 niveles del Distintivo ESR de Cemefi y cómo preparar sus evidencias. Guía para direcciones de empresas en México.", "categorias": ["Distintivo ESR"], "imagen": {"src": "/articulos/criterios-y-niveles-del-distintivo-esr.webp", "w": 1600, "h": 900}},
   {"slug": "que-es-el-distintivo-esr-y-como-postular", "titulo": "¿Qué es el Distintivo ESR de Cemefi y cómo postular?", "tituloSeo": "Distintivo ESR 2027: qué es y cómo postular", "fecha": "2026-10-07", "excerpt": "Qué es el Distintivo ESR de Cemefi, quién lo otorga, cómo postular y qué esperar del proceso. Guía para empresas grandes y MiPyMEs en México.", "categorias": ["Distintivo ESR"], "imagen": {"src": "/articulos/que-es-el-distintivo-esr-y-como-postular.webp", "w": 1600, "h": 900}},
-  {"slug": "guia-sobre-la-doble-materialidad", "titulo": "Doble materialidad: Qué es y cómo soluciona tu estrategia ESG", "tituloSeo": "Doble materialidad: qué es y cómo aplicarla", "fecha": "2025-12-02", "excerpt": "Qué es la doble materialidad y cómo convertirla en una herramienta estratégica que agregue valor y fortalezca la relación con sus grupos de interés.", "categorias": ["Doble Materialidad"], "imagen": {"src": "/articulos/guia-sobre-la-doble-materialidad.webp", "w": 1600, "h": 1067}},
+  {"slug": "guia-sobre-la-doble-materialidad", "titulo": "Doble materialidad: qué es y cómo aplicarla en su empresa", "tituloSeo": "Doble materialidad: qué es y cómo aplicarla en su empresa", "fecha": "2025-12-02", "fechaActualizacion": "2026-12-02", "sinEntradilla": true, "excerpt": "Doble materialidad: qué es, si es obligatoria en México y cómo usarla para decidir dónde invertir en sostenibilidad.", "categorias": ["Doble Materialidad"], "imagen": {"src": "/articulos/guia-sobre-la-doble-materialidad.webp", "w": 1600, "h": 1067}},
   {"slug": "guia-sobre-sostenibilidad-empresarial", "titulo": "Sostenibilidad empresarial: Qué es y cómo implementarla con éxito", "tituloSeo": "Sostenibilidad empresarial: guía práctica", "fecha": "2025-10-07", "excerpt": "Qué es la sostenibilidad empresarial y cómo implementarla: gestión de riesgos, uso eficiente de recursos y rentabilidad a largo plazo para su organización.", "categorias": ["Blog"], "imagen": {"src": "/articulos/guia-sobre-sostenibilidad-empresarial.webp", "w": 1600, "h": 1067}},
   {"slug": "guia-sobre-los-stakeholders", "titulo": "Tipos de stakeholders en una empresa y cómo gestionarlos correctamente", "tituloSeo": "Tipos de stakeholders y cómo gestionarlos", "fecha": "2025-09-01", "excerpt": "Descubre cómo clasificar, priorizar y relacionarte con tus grupos de interés para impulsar una RSE sólida y estratégica.", "categorias": ["Blog"], "imagen": {"src": "/articulos/guia-sobre-los-stakeholders.webp", "w": 1600, "h": 1067}},
   {"slug": "guia-calcular-retorno-social", "titulo": "Webinar “Del donativo al impacto: Cómo calcular el retorno social de tus proyectos con participación especial de BMW Group Planta SLP”", "tituloSeo": "Cómo calcular el SROI: caso BMW Planta SLP", "fecha": "2025-08-26", "excerpt": "Webinar sobre SROI con BMW Group Planta San Luis Potosí: cómo medir el retorno social de sus proyectos y pasar del donativo al impacto demostrable.", "categorias": ["Blog"], "imagen": {"src": "/articulos/guia-calcular-retorno-social.webp", "w": 1024, "h": 682}},
