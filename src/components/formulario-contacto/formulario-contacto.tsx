@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CheckIcon } from "@/components/icons";
 import { FormField } from "@/components/formulario-contacto/form-field";
 import { eventoFormularioEnviado } from "@/lib/gtm";
-import { leerClicAds } from "@/lib/gclid";
+import { leerOrigenCampana } from "@/lib/origen-campana";
 
 /**
  * El formulario de contacto del sitio: campos, validación, envío y los tres
@@ -129,9 +129,9 @@ function normalizarUrl(valor: string): string | null {
  *
  * Lo captura el cliente porque el servidor no puede saberlo: la página real
  * solo la conoce el navegador —el modal se abre desde cualquier ruta, así que
- * no se deduce del `origen`—, y el referrer y el clic de Ads viven en el
- * documento y
- * en la URL, no en la petición.
+ * no se deduce del `origen`—, y el referrer vive en el documento, no en la
+ * petición. El origen de campaña va aparte, en `atribucion` (ver
+ * lib/origen-campana.ts).
  *
  * Se lee en el momento de enviar y no al montar: entre una cosa y otra el
  * visitante puede haber navegado con el modal abierto, y lo que interesa es
@@ -141,11 +141,6 @@ function contextoNavegacion() {
   if (typeof window === "undefined") return {};
   return {
     pagina: window.location.href,
-    /* El de la URL o, si el visitante ya navegó, el que CapturaGclid guardó al
-       aterrizar, mientras no tenga más de 90 días (ver lib/gclid.ts). La
-       página y el referrer sí salen del momento del envío. Solo viaja al
-       endpoint: no se pinta ni se empuja al dataLayer. */
-    clic_ads: leerClicAds(),
     referrer: document.referrer,
   };
 }
@@ -317,7 +312,19 @@ export function FormularioContacto({
       const res = await fetch("/api/contacto", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...envio, origen, ...contextoNavegacion() }),
+        body: JSON.stringify({
+          ...envio,
+          origen,
+          ...contextoNavegacion(),
+          /* Origen de campaña (utm_*, gclid / gbraid / wbraid, página de
+             entrada, página de envío y fecha del clic) como objeto con sus propios
+             campos, para poder consumirlo después sin parsear texto. Solo en
+             el modal: es el formulario de prospectos. Ver
+             lib/origen-campana.ts. */
+          ...(origen === "modal-contacto"
+            ? { atribucion: leerOrigenCampana() }
+            : {}),
+        }),
       });
       if (res.ok) {
         /* Aquí y no en el submit: la conversión es el envío aceptado por el

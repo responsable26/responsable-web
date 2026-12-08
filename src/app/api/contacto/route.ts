@@ -1,6 +1,15 @@
 import { Resend } from "resend";
-import { correoHtml, correoTexto, type LineaCorreo } from "./correo";
-import { PARAMETROS_CLIC_ADS, type ParametroClicAds } from "@/lib/gclid";
+import {
+  correoHtml,
+  correoTexto,
+  type BloqueOrigenCampana,
+  type LineaCorreo,
+} from "./correo";
+import {
+  esGoogleAds,
+  IDENTIFICADORES_CLIC,
+  type ParametrosCampana,
+} from "@/lib/origen-campana";
 
 /*
   Endpoint de los tres formularios del sitio. Las tres superficies —el modal de
@@ -60,19 +69,24 @@ const ETIQUETAS: Record<CampoTexto, string> = {
 const SUPERFICIES = {
   "modal-contacto": {
     asunto: "Contacto desde el sitio",
+    /* Cómo se nombra la superficie en el correo. La clave interna se sigue
+       usando en el código; esto es solo lo que lee quien recibe el correo. */
+    nombre: "Contacto (ventana emergente del sitio)",
     obligatorios: ["nombre", "apellido", "correo", "telefono", "compania"],
   },
   proveedores: {
     asunto: "Propuesta de proveedor",
+    nombre: "Proveedores",
     obligatorios: ["nombre", "correo", "telefono"],
   },
   "trabaja-con-nosotros": {
     asunto: "Solicitud de trabajo",
+    nombre: "Trabaje con nosotros",
     obligatorios: ["nombre", "correo"],
   },
 } satisfies Record<
   string,
-  { asunto: string; obligatorios: readonly CampoTexto[] }
+  { asunto: string; nombre: string; obligatorios: readonly CampoTexto[] }
 >;
 
 type Superficie = keyof typeof SUPERFICIES;
@@ -82,7 +96,11 @@ type Superficie = keyof typeof SUPERFICIES;
    vienen, el correo simplemente no enseña esa línea. */
 const CONTEXTO = {
   pagina: "Página",
-  referrer: "Referrer",
+  /* document.referrer: el sitio externo desde el que llegó el visitante
+     (Google, LinkedIn, un boletín). No es la página de entrada del sitio, que
+     va en el bloque de origen de campaña; la etiqueta lo dice para que no se
+     confundan. */
+  referrer: "Sitio externo de procedencia",
 } as const;
 
 type ClaveContexto = keyof typeof CONTEXTO;
@@ -96,15 +114,142 @@ const MAX_CONTEXTO = 500;
    pasarlo al correo. */
 const FORMATO_CLIC_ADS = /^[A-Za-z0-9_-]{1,200}$/;
 
-/** La línea del identificador de clic, o null si no viene o no es válido. La
- *  etiqueta nombra el parámetro porque la importación sin conexión los recibe
- *  en columnas distintas. */
-function lineaClicAds(valor: unknown): LineaCorreo | null {
+/* ── Origen de campaña ────────────────────────────────────────────────────
+   Llega como objeto `atribucion` desde el modal (ver lib/origen-campana.ts):
+   utm_*, como mucho uno de gclid / gbraid / wbraid, página de entrada, página
+   de envío y fecha del clic reportado, ya decodificados en el navegador. Aquí
+   solo se sanea —el endpoint es público— y se convierte en líneas legibles
+   para el correo. Si no viene o no es un objeto, el correo no lleva el bloque.
+   La clasificación como Google Ads es la misma función que usa la captura. */
+
+const MAX_PARAMETRO = 300;
+const MAX_URL = 2000;
+
+/** Texto plano de una línea: sin caracteres de control y con tope. */
+function textoLimpio(valor: unknown, max: number): string {
+  if (typeof valor !== "string") return "";
+  return valor.replace(/[\u0000-\u001F\u007F]+/g, " ").trim().slice(0, max);
+}
+
+/**
+ * La página, legible: solo origen y ruta, sin parámetros ni ancla, o cadena
+ * vacía si no es una URL http(s).
+ *
+ * Los parámetros (utm_*, gclid, el contacto=1 del redirect de /contacto/)
+ * siguen viajando completos en el payload; aquí se quitan solo de lo que se
+ * pinta, porque esa cadena es ilegible y repite lo que el bloque ya enseña en
+ * sus propias líneas.
+ */
+function paginaLegible(valor: unknown): string {
+  const texto = textoLimpio(valor, MAX_URL);
+  if (!/^https?:\/\//i.test(texto)) return "";
+  try {
+    const url = new URL(texto);
+    const ruta = `${url.origin}${url.pathname}`;
+    try {
+      return decodeURI(ruta);
+    } catch {
+      return ruta;
+    }
+  } catch {
+    return "";
+  }
+}
+
+/* Valores de {matchtype} en el sufijo de Google Ads, y sus nombres largos por
+   si la cuenta los manda escritos. Uno desconocido se enseña tal cual. */
+const CONCORDANCIAS: Record<string, string> = {
+  e: "Exacta",
+  exact: "Exacta",
+  p: "Frase",
+  phrase: "Frase",
+  b: "Amplia",
+  broad: "Amplia",
+};
+
+const FORMATO_FECHA = new Intl.DateTimeFormat("es-MX", {
+  dateStyle: "long",
+  timeStyle: "short",
+  timeZone: "America/Mexico_City",
+});
+
+/** Fecha legible en hora del centro de México, o vacía si no es una fecha
+ *  creíble (inválida o en el futuro). */
+function fechaLegible(valor: unknown): string {
+  const ms = Date.parse(textoLimpio(valor, 64));
+  if (!Number.isFinite(ms) || ms > Date.now() + 24 * 60 * 60 * 1000) return "";
+  return `${FORMATO_FECHA.format(new Date(ms))} (hora del centro de México)`;
+}
+
+function bloqueOrigenCampana(valor: unknown): BloqueOrigenCampana | null {
   if (typeof valor !== "object" || valor === null) return null;
-  const { parametro, valor: id } = valor as Record<string, unknown>;
-  if (!PARAMETROS_CLIC_ADS.includes(parametro as ParametroClicAds)) return null;
-  if (typeof id !== "string" || !FORMATO_CLIC_ADS.test(id.trim())) return null;
-  return { etiqueta: `Clic de Google Ads (${parametro})`, valor: id.trim() };
+  const a = valor as Record<string, unknown>;
+
+  const p: ParametrosCampana = {
+    utm_source: textoLimpio(a.utm_source, MAX_PARAMETRO),
+    utm_medium: textoLimpio(a.utm_medium, MAX_PARAMETRO),
+    utm_campaign: textoLimpio(a.utm_campaign, MAX_PARAMETRO),
+    utm_content: textoLimpio(a.utm_content, MAX_PARAMETRO),
+    utm_term: textoLimpio(a.utm_term, MAX_PARAMETRO),
+    utm_matchtype: textoLimpio(a.utm_matchtype, MAX_PARAMETRO),
+  };
+  /* El primero válido en orden de preferencia; un identificador con formato
+     imposible se descarta en vez de pasarlo al correo. */
+  const clic = IDENTIFICADORES_CLIC.map((id) => ({
+    id,
+    valor: textoLimpio(a[id], MAX_PARAMETRO),
+  })).find((c) => FORMATO_CLIC_ADS.test(c.valor));
+  if (clic) p[clic.id] = clic.valor;
+
+  const concordanciaBruta = p.utm_matchtype ?? "";
+  const concordancia =
+    CONCORDANCIAS[concordanciaBruta.toLowerCase()] ?? concordanciaBruta;
+  const hayUtm = Boolean(p.utm_source || p.utm_medium || p.utm_campaign);
+  const deAds = esGoogleAds(p);
+
+  const lineas: LineaCorreo[] = [
+    { etiqueta: "Campaña", valor: p.utm_campaign ?? "" },
+    { etiqueta: "Grupo de anuncio", valor: p.utm_content ?? "" },
+    { etiqueta: "Palabra clave buscada", valor: p.utm_term ?? "" },
+    { etiqueta: "Tipo de concordancia", valor: concordancia },
+    {
+      etiqueta: "Fuente y medio",
+      valor: [p.utm_source, p.utm_medium].filter(Boolean).join(" / "),
+    },
+    {
+      etiqueta: clic ? `Identificador de clic (${clic.id})` : "",
+      valor: clic?.valor ?? "",
+    },
+    { etiqueta: "Página de entrada", valor: paginaLegible(a.pagina_entrada) },
+    { etiqueta: "Página de envío", valor: paginaLegible(a.pagina_envio) },
+    {
+      etiqueta: deAds
+        ? "Fecha del clic en el anuncio"
+        : hayUtm
+          ? "Fecha de la visita"
+          : "Fecha de la primera visita",
+      valor: fechaLegible(a.fecha_origen),
+    },
+    /* Sin valor no hay línea: nunca un hueco, "undefined" ni "null". */
+  ].filter((l) => l.valor);
+
+  if (lineas.length === 0) return null;
+  return {
+    aviso: deAds ? null : "Esta visita no llegó desde una campaña de Google Ads.",
+    lineas,
+  };
+}
+
+/** ¿Las dos URL son del mismo sitio? Ignora el www. Si alguna no se puede
+ *  leer, responde que no. */
+function mismoSitio(a: unknown, b: unknown): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  try {
+    const host = (u: string) => new URL(u).hostname.replace(/^www\./, "");
+    return host(a) === host(b);
+  } catch {
+    return false;
+  }
 }
 
 function esSuperficie(valor: unknown): valor is Superficie {
@@ -204,7 +349,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "origen inválido" }, { status: 400 });
   }
   const superficie = bruto.origen;
-  const { asunto, obligatorios } = SUPERFICIES[superficie];
+  const { asunto, nombre: nombreSuperficie, obligatorios } =
+    SUPERFICIES[superficie];
 
   /* string[] y no el tipo estrecho de `obligatorios`: a la lista se suman
      también "correo" por formato y "consiento", que no es un campo de texto. */
@@ -232,12 +378,29 @@ export async function POST(request: Request) {
     return Response.json({ error: "configuración" }, { status: 500 });
   }
 
+  /* Solo en el modal llega `atribucion`; su bloque trae ya la página de
+     envío, así que la línea "Página" del bloque técnico se omite para no
+     repetirla. En /proveedores/ y /trabaja-con-nosotros/, que no mandan
+     atribución, sigue siendo la única referencia a la página. */
+  const origenCampana = bloqueOrigenCampana(bruto.atribucion);
+
   /* El formulario del que viene encabeza el bloque técnico: es el dato que
      dice qué superficie se usó, distinto de la página en la que estaba el
      visitante —el modal se abre desde cualquier ruta—. */
   const tecnicos: LineaCorreo[] = [
-    { etiqueta: "Formulario", valor: superficie },
+    { etiqueta: "Formulario", valor: nombreSuperficie },
     ...(Object.keys(CONTEXTO) as ClaveContexto[])
+      .filter((clave) => !(origenCampana && clave === "pagina"))
+      /* Un referrer del propio sitio (tras una carga completa entre páginas
+         internas) no es una procedencia externa: con la etiqueta nueva se
+         leería como algo que no es, así que no se pinta. */
+      .filter(
+        (clave) =>
+          !(
+            clave === "referrer" &&
+            mismoSitio(bruto.referrer, bruto.pagina)
+          ),
+      )
       .map((clave) => ({
         etiqueta: CONTEXTO[clave],
         valor:
@@ -249,15 +412,12 @@ export async function POST(request: Request) {
          como un fallo del correo y no como un dato que no había. */
       .filter((linea) => linea.valor),
   ];
-  /* El identificador de clic va el último, en su propia línea, para copiarlo
-     sin buscarlo al importar conversiones. Sin identificador no hay línea. */
-  const clicAds = lineaClicAds(bruto.clic_ads);
-  if (clicAds) tecnicos.push(clicAds);
 
   const contenido = {
     asunto,
     datos: lineasDatos(valores),
     mensaje: valores.mensaje,
+    origenCampana,
     tecnicos,
   };
   const quien = valores.apellido
