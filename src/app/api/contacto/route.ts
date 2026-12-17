@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { Resend } from "resend";
 import {
   correoHtml,
@@ -5,6 +6,7 @@ import {
   type BloqueOrigenCampana,
   type LineaCorreo,
 } from "./correo";
+import { enviarAlCrm, type LeadCrm } from "./crm";
 import {
   esGoogleAds,
   IDENTIFICADORES_CLIC,
@@ -156,6 +158,12 @@ function paginaLegible(valor: unknown): string {
   }
 }
 
+/** Solo la ruta de la página, con el mismo saneado que el correo. */
+function rutaDePagina(valor: unknown): string {
+  const pagina = paginaLegible(valor);
+  return pagina ? pagina.replace(/^https?:\/\/[^/]+/i, "") : "";
+}
+
 /* Valores de {matchtype} en el sufijo de Google Ads, y sus nombres largos por
    si la cuenta los manda escritos. Uno desconocido se enseña tal cual. */
 const CONCORDANCIAS: Record<string, string> = {
@@ -173,18 +181,42 @@ const FORMATO_FECHA = new Intl.DateTimeFormat("es-MX", {
   timeZone: "America/Mexico_City",
 });
 
-/** Fecha legible en hora del centro de México, o vacía si no es una fecha
- *  creíble (inválida o en el futuro). */
-function fechaLegible(valor: unknown): string {
+/** La fecha, o null si no es creíble (inválida o en el futuro). */
+function fechaCreible(valor: unknown): Date | null {
   const ms = Date.parse(textoLimpio(valor, 64));
-  if (!Number.isFinite(ms) || ms > Date.now() + 24 * 60 * 60 * 1000) return "";
-  return `${FORMATO_FECHA.format(new Date(ms))} (hora del centro de México)`;
+  if (!Number.isFinite(ms) || ms > Date.now() + 24 * 60 * 60 * 1000) return null;
+  return new Date(ms);
 }
 
-function bloqueOrigenCampana(valor: unknown): BloqueOrigenCampana | null {
-  if (typeof valor !== "object" || valor === null) return null;
-  const a = valor as Record<string, unknown>;
+/** Fecha legible en hora del centro de México, o vacía. */
+function fechaLegible(valor: unknown): string {
+  const fecha = fechaCreible(valor);
+  return fecha
+    ? `${FORMATO_FECHA.format(fecha)} (hora del centro de México)`
+    : "";
+}
 
+const PARTES_DIA = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "America/Mexico_City",
+});
+
+/** AAAA-MM-DD en hora del centro de México, o vacía. El día puede no coincidir
+ *  con el de la marca en UTC. */
+function diaEnMexico(valor: unknown): string {
+  const fecha = fechaCreible(valor);
+  if (!fecha) return "";
+  const partes = Object.fromEntries(
+    PARTES_DIA.formatToParts(fecha).map((x) => [x.type, x.value]),
+  );
+  return `${partes.year}-${partes.month}-${partes.day}`;
+}
+
+/** Los parámetros de campaña ya saneados. Los comparten el correo y el CRM
+ *  para que nunca se contradigan. */
+function leerParametros(a: Record<string, unknown>) {
   const p: ParametrosCampana = {
     utm_source: textoLimpio(a.utm_source, MAX_PARAMETRO),
     utm_medium: textoLimpio(a.utm_medium, MAX_PARAMETRO),
@@ -204,6 +236,13 @@ function bloqueOrigenCampana(valor: unknown): BloqueOrigenCampana | null {
   const concordanciaBruta = p.utm_matchtype ?? "";
   const concordancia =
     CONCORDANCIAS[concordanciaBruta.toLowerCase()] ?? concordanciaBruta;
+  return { p, clic, concordancia };
+}
+
+function bloqueOrigenCampana(valor: unknown): BloqueOrigenCampana | null {
+  if (typeof valor !== "object" || valor === null) return null;
+  const a = valor as Record<string, unknown>;
+  const { p, clic, concordancia } = leerParametros(a);
   const hayUtm = Boolean(p.utm_source || p.utm_medium || p.utm_campaign);
   const deAds = esGoogleAds(p);
 
@@ -237,6 +276,40 @@ function bloqueOrigenCampana(valor: unknown): BloqueOrigenCampana | null {
   return {
     aviso: deAds ? null : "Esta visita no llegó desde una campaña de Google Ads.",
     lineas,
+  };
+}
+
+/** El lead con la forma exacta que espera el CRM (ver LeadCrm en crm.ts). */
+function leadParaCrm(
+  valores: Record<CampoTexto, string>,
+  bruto: Record<string, unknown>,
+): LeadCrm {
+  const a =
+    typeof bruto.atribucion === "object" && bruto.atribucion !== null
+      ? (bruto.atribucion as Record<string, unknown>)
+      : {};
+  const { p, clic, concordancia } = leerParametros(a);
+  return {
+    nombre_completo: `${valores.nombre} ${valores.apellido}`.trim(),
+    correo: valores.correo,
+    telefono: valores.telefono,
+    compania: valores.compania,
+    cargo: valores.cargo,
+    mensaje: valores.mensaje,
+    pagina_entrada: rutaDePagina(a.pagina_entrada),
+    /* Ya llega como ruta, o "directo" (ver lib/gtm.ts). */
+    pagina_apertura: textoLimpio(bruto.pagina_apertura, MAX_URL),
+    pagina_envio: rutaDePagina(a.pagina_envio),
+    punto_entrada: textoLimpio(bruto.punto_entrada, MAX_PARAMETRO),
+    utm_campaign: p.utm_campaign ?? "",
+    utm_content: p.utm_content ?? "",
+    utm_term: p.utm_term ?? "",
+    utm_matchtype: concordancia,
+    utm_source: p.utm_source ?? "",
+    utm_medium: p.utm_medium ?? "",
+    gclid: clic?.valor ?? "",
+    tipo_clic: clic?.id ?? "",
+    fecha_origen: diaEnMexico(a.fecha_origen),
   };
 }
 
@@ -370,6 +443,15 @@ export async function POST(request: Request) {
       { error: "campos inválidos", campos: [...new Set(faltan)] },
       { status: 400 },
     );
+  }
+
+  /* Solo el modal es un formulario de prospectos. Se programa aquí, antes de
+     todo lo del correo, para que un fallo de uno no arrastre al otro; y con
+     after() corre al terminar la respuesta, así que un CRM lento no hace
+     esperar a la persona. */
+  if (superficie === "modal-contacto") {
+    const lead = leadParaCrm(valores, bruto);
+    after(() => enviarAlCrm(lead));
   }
 
   const entorno = leerEntorno();

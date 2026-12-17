@@ -332,6 +332,8 @@ export function FormularioContacto({
              campos, para poder consumirlo después sin parsear texto. Solo en
              el modal: es el formulario de prospectos. Ver
              lib/origen-campana.ts. */
+          /* punto_entrada y pagina_apertura, para el CRM. Solo el modal. */
+          ...apertura,
           ...(origen === "modal-contacto"
             ? { atribucion: leerOrigenCampana() }
             : {}),
