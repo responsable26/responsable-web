@@ -534,7 +534,9 @@ export default async function ServicioPage(
           </p>
 
           <div className="mt-8 flex flex-wrap gap-4">
-            <ContactButton variant="primary">Solicitar propuesta</ContactButton>
+            <ContactButton variant="primary" punto="servicio_inicio">
+              Solicitar propuesta
+            </ContactButton>
             <a
               href="#proceso"
               className="font-head shrink-0 rounded-full bg-white px-6 py-3 text-sm font-semibold text-navy transition-colors hover:bg-off-white"
@@ -745,7 +747,9 @@ export default async function ServicioPage(
                   {cta.descripcion}
                 </p>
               </div>
-              <ContactButton variant="dark">Contáctenos</ContactButton>
+              <ContactButton variant="dark" punto="servicio_banda_final">
+                Contáctenos
+              </ContactButton>
             </div>
           </div>
         </section>

@@ -71,7 +71,7 @@ export function ArticuloBody({ blocks }: { blocks: ArticuloBlock[] }) {
         if (block.t === "cta") {
           return (
             <div key={i} className="my-6">
-              <ContactButton variant="primary" size="md">
+              <ContactButton punto="articulo_cuerpo" variant="primary" size="md">
                 {block.boton}
               </ContactButton>
             </div>

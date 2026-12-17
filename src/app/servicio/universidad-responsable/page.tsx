@@ -338,7 +338,9 @@ export default function UniversidadResponsablePage() {
           {/* Un solo botón: sin «Ver el proceso», que ya cubre la barra de
               anclas y le restaba fuerza al principal. */}
           <div className="mt-8">
-            <ContactButton variant="primary">{hero.boton}</ContactButton>
+            <ContactButton variant="primary" punto="universidad_inicio">
+              {hero.boton}
+            </ContactButton>
           </div>
         </HeroFramed>
 
@@ -606,7 +608,9 @@ export default function UniversidadResponsablePage() {
                   </p>
                 ))}
               </div>
-              <ContactButton variant="dark">{cta.boton}</ContactButton>
+              <ContactButton variant="dark" punto="universidad_banda_final">
+                {cta.boton}
+              </ContactButton>
             </div>
           </div>
         </section>

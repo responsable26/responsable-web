@@ -4,7 +4,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { CheckIcon } from "@/components/icons";
 import { FormField } from "@/components/formulario-contacto/form-field";
-import { eventoFormularioEnviado } from "@/lib/gtm";
+import {
+  eventoContactoError,
+  eventoFormularioEnviado,
+  type AperturaContacto,
+} from "@/lib/gtm";
 import { leerOrigenCampana } from "@/lib/origen-campana";
 
 /**
@@ -162,6 +166,7 @@ type Status = "idle" | "submitting" | "error" | "success";
 export function FormularioContacto({
   titulo,
   origen,
+  apertura,
   campos,
   etiquetaEnvio = "Enviar Información",
 }: {
@@ -174,6 +179,9 @@ export function FormularioContacto({
    * otra ni acabar en un asunto equivocado.
    */
   origen: OrigenContacto;
+  /** Solo en el modal: cómo se abrió, para sus eventos de analítica. Sin ella
+   *  (formularios en página) los intentos fallidos no se registran. */
+  apertura?: AperturaContacto;
   /**
    * Campos de texto a pintar, en este orden, y cuáles son obligatorios. Sin
    * valor por defecto a propósito: el juego de campos lo define el cliente y es
@@ -295,7 +303,10 @@ export function FormularioContacto({
 
     const invalid = validate();
     setErrores(invalid);
-    if (Object.keys(invalid).length > 0) return;
+    if (Object.keys(invalid).length > 0) {
+      if (apertura) eventoContactoError("validacion", apertura);
+      return;
+    }
 
     /*
       Se envía el enlace ya completo, no lo que se tecleó: quien escribió
@@ -329,7 +340,7 @@ export function FormularioContacto({
       if (res.ok) {
         /* Aquí y no en el submit: la conversión es el envío aceptado por el
            servidor, no el clic en el botón. */
-        eventoFormularioEnviado(origen);
+        eventoFormularioEnviado(origen, apertura);
         setStatus("success");
         return;
       }
@@ -350,6 +361,7 @@ export function FormularioContacto({
             ),
           );
           setStatus("idle");
+          if (apertura) eventoContactoError("validacion", apertura);
           return;
         }
       }
@@ -357,6 +369,7 @@ export function FormularioContacto({
       throw new Error("Request failed");
     } catch {
       setStatus("error");
+      if (apertura) eventoContactoError("servidor", apertura);
     }
   }
 

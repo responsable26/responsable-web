@@ -19,7 +19,7 @@ export function CtaArticulo({
     <div className="rounded border border-border bg-white p-5 shadow-sm">
       <p className="font-head text-base font-semibold text-navy">{titulo}</p>
       <p className="font-body mt-2 text-sm text-ink-soft">{apoyo}</p>
-      <ContactButton variant="primary" size="sm" className="mt-4">
+      <ContactButton punto="articulo_lateral" variant="primary" size="sm" className="mt-4">
         Contáctenos
       </ContactButton>
     </div>

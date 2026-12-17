@@ -170,7 +170,7 @@ function FichaServicio({
             {/* Acciones bajo la descripción, alineadas a la izquierda. Sin
                 justify-*: con un solo botón no queda hueco a la derecha. */}
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <ContactButton variant="primary" size="sm">
+              <ContactButton punto="servicio_ficha" variant="primary" size="sm">
                 Contáctenos
               </ContactButton>
 

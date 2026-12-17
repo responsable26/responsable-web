@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useContactModal } from "@/context/contact-modal-context";
+import { paginaDeProcedencia } from "@/lib/gtm";
 
 /**
  * Abre el modal de contacto cuando la Home recibe `?contacto=1`, que es adonde
@@ -19,7 +20,9 @@ export function AbrirContactoDesdeUrl() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("contacto") !== "1") return;
 
-    open();
+    /* La Home solo es la parada del redirect: se reporta la página desde la que
+       se pidió el formulario. */
+    open("enlace_contacto", paginaDeProcedencia());
 
     /*
       replaceState y no pushState: el parámetro no debe dejar entrada en el

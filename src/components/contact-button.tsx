@@ -1,6 +1,7 @@
 "use client";
 
 import { useContactModal } from "@/context/contact-modal-context";
+import type { PuntoEntrada } from "@/lib/gtm";
 
 type Variant = "primary" | "dark" | "light";
 type Size = "sm" | "md" | "lg";
@@ -30,11 +31,15 @@ const SIZES: Record<Size, string> = {
 
 export function ContactButton({
   children,
+  punto,
   variant = "primary",
   size = "md",
   className = "",
 }: {
   children: React.ReactNode;
+  /** Dónde está el botón, para la analítica. Obligatorio: un botón nuevo que no
+   *  lo declare debe fallar de compilación. */
+  punto: PuntoEntrada;
   variant?: Variant;
   size?: Size;
   className?: string;
@@ -44,7 +49,7 @@ export function ContactButton({
   return (
     <button
       type="button"
-      onClick={open}
+      onClick={() => open(punto)}
       className={`font-head shrink-0 font-semibold transition-colors ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
     >
       {children}

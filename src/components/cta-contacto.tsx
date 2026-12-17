@@ -100,7 +100,7 @@ export function CtaContacto() {
               newsletter, ambos en magenta. size="lg" se conserva para que
               siga leyendo como acción principal.
             */}
-            <ContactButton variant="primary" size="lg" className="mt-8">
+            <ContactButton punto="seccion_contacto" variant="primary" size="lg" className="mt-8">
               Contáctenos
             </ContactButton>
           </div>

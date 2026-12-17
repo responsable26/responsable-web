@@ -56,7 +56,7 @@ export function SiteFooter() {
             {/* El footer se queda sin ruta de contacto al desaparecer
                 /contacto/: el botón lo sustituye abriendo el modal. */}
             <div className="mt-6">
-              <ContactButton variant="primary" size="sm">
+              <ContactButton punto="footer" variant="primary" size="sm">
                 Contáctenos
               </ContactButton>
             </div>

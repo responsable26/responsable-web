@@ -40,7 +40,7 @@ const OTRAS_SOLICITUDES = [
  * reset explícito.
  */
 export function ContactModal() {
-  const { isOpen, close } = useContactModal();
+  const { isOpen, apertura, close } = useContactModal();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -175,6 +175,7 @@ export function ContactModal() {
             <FormularioContacto
               titulo="Completa el formulario"
               origen="modal-contacto"
+              apertura={apertura ?? undefined}
               campos={CAMPOS}
             />
           </div>

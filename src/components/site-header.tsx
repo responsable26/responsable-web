@@ -374,7 +374,7 @@ export function SiteHeader({ transparent = false }: SiteHeaderProps) {
 
         <button
           type="button"
-          onClick={open}
+          onClick={() => open("header")}
           className="font-head shrink-0 rounded bg-magenta px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#C71268] focus-visible:outline-white sm:px-5"
         >
           Contáctenos
